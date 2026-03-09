@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自动化构建流水线演进报告 | 智能演进</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+        :root {
+            --bg-base: #fbfbfd;
+            --surface: #ffffff;
+            --primary: #0071e3; /* Apple Blue */
+            --accent: #34c759;  /* Apple Green */
+            --danger: #ff3b30;  /* Apple Red */
+            --warning: #ff9500;
+            --text-main: #1d1d1f;
+            --text-muted: #86868b;
+            --border-light: rgba(0, 0, 0, 0.06);
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans SC', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* 顶部毛玻璃导航 */
+        .glass-nav {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        /* 高级 SaaS 卡片阴影 */
+        .saas-card {
+            background-color: var(--surface);
+            border: 1px solid var(--border-light);
+            border-radius: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.02);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .saas-card:hover {
+            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
+            transform: translateY(-2px);
+        }
+
+        /* 视图切换动画 */
+        .view-section {
+            display: none;
+            opacity: 0;
+            animation: fadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .view-section.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 悬浮胶囊导航 */
+        .nav-pill {
+            position: relative;
+            padding: 0.5rem 1.25rem;
+            border-radius: 9999px;
+            color: var(--text-muted);
+            transition: all 0.3s ease;
+            cursor: pointer;
+            z-index: 2;
+            font-size: 0.875rem;
+        }
+        .nav-pill:hover { color: var(--text-main); }
+        .nav-pill.active { color: var(--text-main); font-weight: 500; }
+        .nav-indicator {
+            position: absolute; top: 0; bottom: 0;
+            background: var(--bg-base);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.02);
+            border-radius: 9999px;
+            transition: all 0.4s cubic-bezier(0.25, 1, 0.2, 1);
+            z-index: 1;
+        }
+
+        /* --- 交互式状态切换开关 (Vercel Style Toggle) --- */
+        .state-toggle-wrapper {
+            background: #f1f1f2;
+            padding: 4px;
+            border-radius: 12px;
+            display: inline-flex;
+            position: relative;
+        }
+        .state-toggle-btn {
+            padding: 8px 20px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-muted);
+            border-radius: 8px;
+            position: relative;
+            z-index: 2;
+            transition: color 0.3s;
+        }
+        .state-toggle-btn.active { color: var(--text-main); }
+        .state-toggle-slider {
+            position: absolute; top: 4px; bottom: 4px;
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            z-index: 1;
+            transition: all 0.4s cubic-bezier(0.25, 1, 0.2, 1);
+        }
+
+        /* --- 交互面板切换动画 --- */
+        .stage-panel {
+            display: none;
+            opacity: 0;
+            transform: scale(0.98) translateY(10px);
+        }
+        .stage-panel.active {
+            display: block;
+            animation: popIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes popIn {
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        /* --- 手工脆弱拓扑图 (Manual Mode) --- */
+        .timeline-line {
+            position: absolute; left: 24px; top: 32px; bottom: 0; width: 2px;
+            background: repeating-linear-gradient(to bottom, var(--danger) 0, var(--danger) 4px, transparent 4px, transparent 8px);
+            opacity: 0.3; z-index: 0;
+        }
+        .risk-badge {
+            background: rgba(255, 59, 48, 0.1); color: var(--danger);
+            border: 1px solid rgba(255, 59, 48, 0.2);
+        }
+
+        /* --- 发布控制台节点动画 (AI Mode) --- */
+        .pipeline-track {
+            position: absolute; top: 24px; left: 10%; right: 10%; height: 2px;
+            background-color: #f1f1f2; z-index: 1;
+        }
+        .pipeline-progress {
+            position: absolute; top: 0; left: 0; height: 100%; width: 0%;
+            background-color: var(--primary);
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .node-circle {
+            width: 48px; height: 48px; border-radius: 50%;
+            background-color: #ffffff; border: 2px solid #e5e5ea;
+            color: #aeaeb2; display: flex; align-items: center; justify-content: center;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative; z-index: 2;
+        }
+        .node-wrapper.active .node-circle {
+            border-color: var(--primary); color: var(--primary);
+            box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.15);
+        }
+        .node-wrapper.active .node-text { color: var(--primary); font-weight: 600; }
+        .node-wrapper.done .node-circle {
+            background-color: var(--primary); border-color: var(--primary); color: #ffffff;
+        }
+        .node-wrapper.done .node-text { color: var(--text-main); }
+        
+        /* 终端日志打印动画安全优化 */
+        .log-terminal {
+            font-family: 'JetBrains Mono', monospace; font-size: 13px;
+            background-color: #fafafa; border: 1px solid var(--border-light);
+            border-radius: 12px;
+        }
+        .log-line {
+            animation: fadeUpLog 0.3s ease-out forwards;
+            line-height: 1.6;
+        }
+        @keyframes fadeUpLog {
+            0% { opacity: 0; transform: translateY(4px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- 顶部导航 -->
+    <nav class="fixed top-0 w-full z-50 glass-nav">
+        <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2 text-gray-900 font-semibold tracking-tight text-lg">
+                <i data-lucide="infinity" class="w-6 h-6 text-[#0071e3]"></i>
+                <span>XLua智能化</span>
+            </div>
+            <div class="flex items-center p-1 bg-gray-100/50 rounded-full border border-gray-200/50 relative" id="nav-container">
+                <div class="nav-indicator" id="nav-indicator"></div>
+                <button class="nav-pill active" data-target="view-evolution">交互式演进</button>
+                <button class="nav-pill" data-target="view-metrics">业务收益总结</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 视图容器 -->
+    <main class="max-w-6xl mx-auto px-6 pt-32 pb-20 relative min-h-screen">
+
+        <!-- ================= 视图 1：交互式演进 ================= -->
+        <section id="view-evolution" class="view-section active w-full">
+            <div class="flex flex-col items-center w-full">
+                <div class="text-center mb-8 relative w-full">
+                    <h1 class="text-4xl md:text-5xl font-bold tracking-tight text-gray-900 mb-5">从脆弱手工 到 <span class="text-[#0071e3]">XLua 智能热更</span></h1>
+                    <p class="text-gray-500 text-lg max-w-2xl mx-auto font-light leading-relaxed">
+                        体验从“高风险的多节点人肉操作”跃升至“全自动化、零失误的 XLua 热更新发布”的范式转变。
+                    </p>
+                </div>
+
+                <!-- 状态切换开关 -->
+                <div class="mb-12">
+                    <div class="state-toggle-wrapper" id="state-toggle">
+                        <div class="state-toggle-slider" id="state-slider"></div>
+                        <button class="state-toggle-btn active" data-stage="manual" onclick="switchStage('manual')">
+                            <div class="flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4"></i> 传统手工链路</div>
+                        </button>
+                        <button class="state-toggle-btn" data-stage="ai" onclick="switchStage('ai')">
+                            <div class="flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4"></i> AI 智能管线</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 动态内容区 -->
+                <div class="w-full max-w-4xl relative">
+
+                    <!-- 状态 A：手工脆弱链路 -->
+                    <div id="stage-manual" class="stage-panel active">
+                        <div class="relative pl-4 md:pl-16">
+                            <div class="timeline-line"></div>
+
+                            <!-- 节点 1 -->
+                            <div class="relative mb-8 group">
+                                <div class="absolute left-[-3px] top-6 w-6 h-6 bg-white border-4 border-red-100 rounded-full flex items-center justify-center z-10 transition-colors group-hover:border-red-200">
+                                    <div class="w-2 h-2 bg-[#ff3b30] rounded-full"></div>
+                                </div>
+                                <div class="saas-card p-6 hover:border-red-200 transition-colors ml-10">
+                                    <div class="flex justify-between items-start mb-3">
+                                        <h3 class="text-lg font-bold text-gray-900">代码人肉重写</h3>
+                                        <span class="risk-badge px-2 py-0.5 text-[10px] uppercase tracking-wider font-bold rounded">极高风险</span>
+                                    </div>
+                                    <p class="text-gray-500 text-sm leading-relaxed mb-4">
+                                        逐行将 C# 逻辑翻译成 Lua。大脑极易疲劳，漏掉一个标点符号就可能引发致命崩溃。
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- 节点 2 -->
+                            <div class="relative mb-8 group">
+                                <div class="absolute left-[-3px] top-6 w-6 h-6 bg-white border-4 border-orange-100 rounded-full flex items-center justify-center z-10 transition-colors group-hover:border-orange-200">
+                                    <div class="w-2 h-2 bg-[#ff9500] rounded-full"></div>
+                                </div>
+                                <div class="saas-card p-6 hover:border-orange-200 transition-colors ml-10">
+                                    <div class="flex justify-between items-start mb-3">
+                                        <h3 class="text-lg font-bold text-gray-900">碎片化盘点打包</h3>
+                                        <span class="px-2 py-0.5 text-[10px] uppercase tracking-wider font-bold rounded border" style="background: rgba(255, 149, 0, 0.1); color: #ff9500; border-color: rgba(255, 149, 0, 0.2);">容易疏漏</span>
+                                    </div>
+                                    <p class="text-gray-500 text-sm leading-relaxed mb-4">
+                                        手动勾选数百个资源进行打包。“漏选依赖”或“错打旧版资源”是导致线上异常的元凶。
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- 节点 3 -->
+                            <div class="relative mb-12 group">
+                                <div class="absolute left-[-3px] top-6 w-6 h-6 bg-white border-4 border-red-100 rounded-full flex items-center justify-center z-10 transition-colors group-hover:border-red-200">
+                                    <div class="w-2 h-2 bg-[#ff3b30] rounded-full"></div>
+                                </div>
+                                <div class="saas-card p-6 hover:border-red-200 transition-colors ml-10">
+                                    <div class="flex justify-between items-start mb-3">
+                                        <h3 class="text-lg font-bold text-gray-900">肉眼核对发布</h3>
+                                        <span class="risk-badge px-2 py-0.5 text-[10px] uppercase tracking-wider font-bold rounded">极高风险</span>
+                                    </div>
+                                    <p class="text-gray-500 text-sm leading-relaxed">
+                                        人工上传至 CDN 并核对路径。网络抖动或配置选错将直接导致客户端卡死在更新界面。
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- 魔法按钮 -->
+                            <div class="flex justify-center mt-6">
+                                <button onclick="upgradeToAI()" class="flex items-center gap-2 px-8 py-4 bg-gray-900 hover:bg-black text-white text-base font-semibold rounded-full transition-all shadow-xl hover:shadow-2xl hover:-translate-y-1 group">
+                                    <i data-lucide="zap" class="w-5 h-5 text-yellow-400 group-hover:animate-pulse"></i>
+                                    <span>一键引入 AI 自动化接管</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 状态 B：AI 智能仪表盘 -->
+                    <div id="stage-ai" class="stage-panel">
+                        <div class="saas-card overflow-hidden bg-white shadow-xl shadow-[#0071e3]/5 border-[#0071e3]/10">
+                            
+                            <!-- 顶部：节点轨道区域 -->
+                            <div class="p-10 border-b border-gray-100 relative bg-gray-50/30">
+                                <div class="pipeline-track">
+                                    <div class="pipeline-progress" id="pipeline-progress"></div>
+                                </div>
+                                
+                                <div class="flex justify-between relative z-10 px-8">
+                                    <div class="node-wrapper flex flex-col items-center gap-3 w-24" id="node-1">
+                                        <div class="node-circle bg-white shadow-sm"><i data-lucide="languages" class="w-6 h-6"></i></div>
+                                        <span class="node-text text-sm font-medium text-gray-400">LUA转换</span>
+                                    </div>
+                                    <div class="node-wrapper flex flex-col items-center gap-3 w-24" id="node-2">
+                                        <div class="node-circle bg-white shadow-sm"><i data-lucide="package" class="w-6 h-6"></i></div>
+                                        <span class="node-text text-sm font-medium text-gray-400">增量打包</span>
+                                    </div>
+                                    <div class="node-wrapper flex flex-col items-center gap-3 w-24" id="node-3">
+                                        <div class="node-circle bg-white shadow-sm"><i data-lucide="cloud-upload" class="w-6 h-6"></i></div>
+                                        <span class="node-text text-sm font-medium text-gray-400">网络分发</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 中间：终端日志与控制区 -->
+                            <div class="p-8 bg-white flex flex-col gap-6">
+                                <div class="log-terminal flex-1 h-[260px] flex flex-col overflow-hidden shadow-inner bg-[#fcfcfc]">
+                                    <div class="h-10 bg-gray-100 flex items-center px-4 gap-2 border-b border-gray-200">
+                                        <div class="w-3 h-3 rounded-full bg-[#ff3b30] opacity-80"></div>
+                                        <div class="w-3 h-3 rounded-full bg-[#ffcc00] opacity-80"></div>
+                                        <div class="w-3 h-3 rounded-full bg-[#28cd41] opacity-80"></div>
+                                        <span class="ml-3 text-xs text-gray-500 font-mono">deployment-agent ~ bash</span>
+                                    </div>
+                                    <div class="p-5 overflow-y-auto flex-1 text-[13px]" id="terminal-content">
+                                        <div class="text-gray-400 font-mono mb-2">Build Pipeline Agent v2.4.1 initialized.</div>
+                                        <div class="text-[#0071e3] font-mono animate-pulse">>> 系统已就绪，等待接管更新流程...</div>
+                                    </div>
+                                </div>
+
+                                <div class="flex justify-center mt-2">
+                                    <button id="btn-engage" onclick="engagePipeline()" class="flex items-center gap-2 px-8 py-3.5 bg-[#0071e3] hover:bg-[#005bb5] text-white text-sm font-medium rounded-full transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                                        <i data-lucide="play" class="w-4 h-4"></i>
+                                        <span>执行自动构建</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= 视图 2：业务收益总结 ================= -->
+        <section id="view-metrics" class="view-section w-full">
+            <div class="w-full">
+                <div class="text-center mb-16 relative">
+                    <h1 class="text-4xl md:text-5xl font-bold tracking-tight text-gray-900 mb-4">重塑生产力</h1>
+                    <p class="text-gray-500 text-lg max-w-2xl mx-auto font-light">将复杂与危险关进自动化笼子，为业务构筑最高级别的线上稳定性壁垒。</p>
+                </div>
+
+                <!-- KPI Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+                    <div class="saas-card p-8 flex flex-col">
+                        <div class="w-12 h-12 rounded-full bg-blue-50 text-[#0071e3] flex items-center justify-center mb-6">
+                            <i data-lucide="infinity" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-gray-400 text-xs font-semibold uppercase tracking-widest mb-2">工序集成度</h3>
+                        <p class="text-3xl font-bold text-gray-900 mb-4 tracking-tight">全链路闭环</p>
+                        <p class="text-sm text-gray-500 leading-relaxed mt-auto border-t border-gray-100 pt-4 font-light">彻底打通从代码逻辑修复到终端节点发布的流转流程，告别跨工具碎片化操作。</p>
+                    </div>
+
+                    <div class="saas-card p-8 flex flex-col">
+                        <div class="w-12 h-12 rounded-full bg-green-50 text-[#34c759] flex items-center justify-center mb-6">
+                            <i data-lucide="shield-check" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-gray-400 text-xs font-semibold uppercase tracking-widest mb-2">操作防错率</h3>
+                        <p class="text-3xl font-bold text-[#34c759] mb-4 tracking-tight">0 人为失误</p>
+                        <p class="text-sm text-gray-500 leading-relaxed mt-auto border-t border-gray-100 pt-4 font-light">基于机器语义对齐与标准化注入管线，替代高风险的“手工配置与人肉翻译”。</p>
+                    </div>
+
+                    <div class="saas-card p-8 flex flex-col">
+                        <div class="w-12 h-12 rounded-full bg-purple-50 text-[#af52de] flex items-center justify-center mb-6">
+                            <i data-lucide="fingerprint" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-gray-400 text-xs font-semibold uppercase tracking-widest mb-2">云端一致性</h3>
+                        <p class="text-3xl font-bold text-gray-900 mb-4 tracking-tight">100% 校验</p>
+                        <p class="text-sm text-gray-500 leading-relaxed mt-auto border-t border-gray-100 pt-4 font-light">内置全自动 MD5 指纹比对机制，确保本地 Addressable 资产与 CDN 数据严格一致。</p>
+                    </div>
+                </div>
+
+                <!-- 对比卡片 -->
+                <div class="saas-card overflow-hidden relative bg-white">
+                    <div class="grid grid-cols-1 md:grid-cols-2">
+                        <!-- 传统模式 -->
+                        <div class="p-10 border-b md:border-b-0 md:border-r border-gray-100 relative">
+                            <div class="absolute top-0 left-0 w-1 h-full bg-[#ff3b30]"></div>
+                            <h4 class="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+                                <i data-lucide="user-x" class="text-[#ff3b30] w-5 h-5"></i> 传统模式面临的风险
+                            </h4>
+                            <ul class="space-y-6">
+                                <li>
+                                    <div class="text-sm font-semibold text-gray-800 mb-1">代码语义偏差</div>
+                                    <div class="text-xs text-gray-500 leading-relaxed">人工重写 Lua 极易遗漏细微逻辑，带来线上运行时 Crash 风险。</div>
+                                </li>
+                                <li>
+                                    <div class="text-sm font-semibold text-gray-800 mb-1">资源依赖脱节</div>
+                                    <div class="text-xs text-gray-500 leading-relaxed">庞大工程中手工梳理 Addressable 分组常导致资源漏更或冗余打包。</div>
+                                </li>
+                                <li>
+                                    <div class="text-sm font-semibold text-gray-800 mb-1">运维同步黑盒</div>
+                                    <div class="text-xs text-gray-500 leading-relaxed">人工上传面临配置选错或资源包同步不全的潜在风险。</div>
+                                </li>
+                            </ul>
+                        </div>
+                        
+                        <!-- AI 模式 -->
+                        <div class="p-10 bg-[#0071e3]/[0.02] relative">
+                            <div class="absolute top-0 left-0 w-1 h-full bg-[#0071e3]"></div>
+                            <h4 class="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
+                                <i data-lucide="cpu" class="text-[#0071e3] w-5 h-5"></i> AI 工业化管线保障
+                            </h4>
+                            <ul class="space-y-6">
+                                <li>
+                                    <div class="text-sm font-semibold text-[#0071e3] mb-1">智能语义对齐</div>
+                                    <div class="text-xs text-gray-600 leading-relaxed">LLM 精准理解 C# 逻辑并映射最优 Lua 语法，自动注入目标路径。</div>
+                                </li>
+                                <li>
+                                    <div class="text-sm font-semibold text-[#0071e3] mb-1">全自动依赖图谱解析</div>
+                                    <div class="text-xs text-gray-600 leading-relaxed">算法自动扫描资产引用，计算最小增量包，静默完成打包编译。</div>
+                                </li>
+                                <li>
+                                    <div class="text-sm font-semibold text-[#0071e3] mb-1">节点自动分发与哨兵校验</div>
+                                    <div class="text-xs text-gray-600 leading-relaxed">接管云端 API，并发上传后执行自动健康度扫描，确认无误才下发更新单。</div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // 初始化 Lucide 图标
+        lucide.createIcons();
+
+        // ========== 顶部大导航切换 ==========
+        const navPills = document.querySelectorAll('.nav-pill');
+        const navIndicator = document.getElementById('nav-indicator');
+        const viewSections = document.querySelectorAll('.view-section');
+
+        function updateNavIndicator(element) {
+            if(!element || !navIndicator) return;
+            navIndicator.style.width = `${element.offsetWidth}px`;
+            navIndicator.style.left = `${element.offsetLeft}px`;
+        }
+
+        window.addEventListener('load', () => {
+            const activePill = document.querySelector('.nav-pill.active');
+            if (activePill) updateNavIndicator(activePill);
+            initToggleSlider(); 
+        });
+
+        navPills.forEach(item => {
+            item.addEventListener('click', () => {
+                navPills.forEach(nav => nav.classList.remove('active'));
+                viewSections.forEach(view => view.classList.remove('active'));
+
+                item.classList.add('active');
+                updateNavIndicator(item);
+                
+                const targetId = item.getAttribute('data-target');
+                const targetView = document.getElementById(targetId);
+                if(targetView) targetView.classList.add('active');
+            });
+        });
+
+        window.addEventListener('resize', () => {
+            const activePill = document.querySelector('.nav-pill.active');
+            if (activePill) updateNavIndicator(activePill);
+        });
+
+        // ========== Vercel 风格交互开关 (Manual <-> AI) ==========
+        const toggleBtns = document.querySelectorAll('.state-toggle-btn');
+        const toggleSlider = document.getElementById('state-slider');
+        const stages = document.querySelectorAll('.stage-panel');
+        let hasRunOnce = false; // 记录是否已经自动执行过
+
+        function initToggleSlider() {
+            const activeBtn = document.querySelector('.state-toggle-btn.active');
+            if(activeBtn && toggleSlider) {
+                toggleSlider.style.width = `${activeBtn.offsetWidth}px`;
+                toggleSlider.style.left = `${activeBtn.offsetLeft}px`;
+            }
+        }
+
+        function switchStage(stageName) {
+            // 更新 Toggle 样式
+            toggleBtns.forEach(btn => {
+                btn.classList.remove('active');
+                if(btn.dataset.stage === stageName) {
+                    btn.classList.add('active');
+                    if(toggleSlider) {
+                        toggleSlider.style.width = `${btn.offsetWidth}px`;
+                        toggleSlider.style.left = `${btn.offsetLeft}px`;
+                    }
+                }
+            });
+
+            // 切换面板展示
+            stages.forEach(stage => {
+                stage.classList.remove('active');
+                if(stage.id === `stage-${stageName}`) {
+                    stage.classList.add('active');
+                }
+            });
+
+            // 如果是第一次切换到 AI 界面，则自动触发执行动画
+            if (stageName === 'ai' && !hasRunOnce) {
+                hasRunOnce = true;
+                setTimeout(() => {
+                    engagePipeline();
+                }, 400);
+            }
+        }
+
+        // ========== “一键接管”魔法按钮逻辑 ==========
+        function upgradeToAI() {
+            const wasRun = hasRunOnce; // 记录切换前的状态防止并发执行
+            switchStage('ai');
+            
+            // 如果已经被执行过，再次点击“一键接管”时强制重跑一次
+            if (wasRun && !isSimulating) {
+                setTimeout(() => {
+                    engagePipeline();
+                }, 400);
+            }
+        }
+
+        // ========== 流水线模拟引擎 (AI Panel) ==========
+        const btnEngage = document.getElementById('btn-engage');
+        const terminalContent = document.getElementById('terminal-content');
+        const progressBar = document.getElementById('pipeline-progress');
+        let isSimulating = false;
+
+        const engineLogs = {
+            1: [
+                "[系统] 挂载最新 C# 代码仓库...",
+                "[AST] 分析语法树级变更...",
+                "[AI核心] 智能映射 C# 类至 Lua Table 语法...",
+                "[AI核心] 重写业务热更逻辑完成",
+                "[成功] 语法编译验证通过，注入工程目录。"
+            ],
+            2: [
+                "[系统] 唤醒 Addressables 资产服务...",
+                "[图谱] 追溯贴图与预制体全引用链...",
+                "[计算] 提取本地与云端 Asset Hash 增量文件",
+                "[构建] 压缩 Bundle 文件执行中...",
+                "[成功] 增量包构建就绪 (大小: 1.2MB)。"
+            ],
+            3: [
+                "[网络] 建立 CDN 加密分发通道...",
+                "[网络] 上传 bundle_v2.hash [100%]",
+                "[网络] 上传 bundle_v2.bundle [100%]",
+                "[校验] 远程回调比对 MD5 指纹一致性...",
+                "[成功] 边缘节点覆盖完毕，发布流程闭环！"
+            ]
+        };
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        // 生成安全的补零时间字符串
+        function getSafeTimeString() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const ss = String(now.getSeconds()).padStart(2, '0');
+            return `${hh}:${mm}:${ss}`;
+        }
+
+        async function printLog(text) {
+            try {
+                if(!terminalContent) return;
+
+                const div = document.createElement('div');
+                div.className = 'log-line mb-1.5 flex gap-3';
+                
+                let colorClass = "text-gray-600";
+                if (text.includes("[成功]")) colorClass = "text-[#34c759] font-medium";
+                else if (text.includes("[AI核心]")) colorClass = "text-[#0071e3] font-medium";
+                else if (text.includes("[校验]")) colorClass = "text-[#af52de]";
+                else if (text.includes("[构建]") || text.includes("[图谱]")) colorClass = "text-gray-800";
+
+                const timeStr = getSafeTimeString();
+
+                div.innerHTML = `
+                    <span class="text-gray-400 shrink-0 select-none">[${timeStr}]</span> 
+                    <span class="${colorClass}">${text}</span>
+                `;
+                terminalContent.appendChild(div);
+                terminalContent.scrollTop = terminalContent.scrollHeight;
+                
+                await sleep(400 + Math.random() * 300);
+            } catch (err) {
+                console.error("Log render error:", err);
+            }
+        }
+
+        function setNodeStatus(nodeId, status) {
+            const node = document.getElementById(`node-${nodeId}`);
+            if(!node) return;
+            const iconContainer = node.querySelector('.node-circle');
+            if(!iconContainer) return;
+            
+            if (status === 'active') {
+                node.classList.add('active');
+            } else if (status === 'done') {
+                node.classList.remove('active');
+                node.classList.add('done');
+                iconContainer.innerHTML = `<i data-lucide="check" class="w-6 h-6"></i>`;
+                lucide.createIcons();
+            } else if (status === 'idle') {
+                node.classList.remove('active', 'done');
+                let iconName = '';
+                if(nodeId==1) iconName = 'languages';
+                if(nodeId==2) iconName = 'package';
+                if(nodeId==3) iconName = 'cloud-upload';
+                iconContainer.innerHTML = `<i data-lucide="${iconName}" class="w-6 h-6"></i>`;
+                lucide.createIcons();
+            }
+        }
+
+        function resetPipeline() {
+            if(progressBar) progressBar.style.width = '0%';
+            for(let i=1; i<=3; i++) {
+                setNodeStatus(i, 'idle');
+            }
+            if(terminalContent) {
+                terminalContent.innerHTML = `
+                    <div class="text-gray-400 font-mono mb-2">Build Pipeline Agent v2.4.1 initialized.</div>
+                    <div class="text-[#0071e3] font-mono animate-pulse">>> 系统已接管，正在自动执行构建流程...</div>
+                `;
+            }
+        }
+
+        async function engagePipeline() {
+            if (isSimulating) return;
+            isSimulating = true;
+            hasRunOnce = true; 
+            
+            try {
+                if(btnEngage) {
+                    btnEngage.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> <span>执行中...</span>`;
+                    btnEngage.classList.add('opacity-70', 'cursor-not-allowed');
+                    lucide.createIcons();
+                }
+                
+                resetPipeline();
+                await sleep(500);
+
+                // 第一阶段
+                setNodeStatus(1, 'active');
+                if(progressBar) progressBar.style.width = '15%';
+                for (const log of engineLogs[1]) await printLog(log);
+                await sleep(300);
+                setNodeStatus(1, 'done');
+
+                // 第二阶段
+                if(progressBar) progressBar.style.width = '50%';
+                setNodeStatus(2, 'active');
+                for (const log of engineLogs[2]) await printLog(log);
+                await sleep(300);
+                setNodeStatus(2, 'done');
+
+                // 第三阶段
+                if(progressBar) progressBar.style.width = '85%';
+                setNodeStatus(3, 'active');
+                for (const log of engineLogs[3]) await printLog(log);
+                await sleep(300);
+                setNodeStatus(3, 'done');
+                
+                if(progressBar) progressBar.style.width = '100%';
+
+                if(btnEngage) {
+                    btnEngage.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4"></i> <span>发布成功</span>`;
+                    btnEngage.classList.remove('bg-[#0071e3]', 'hover:bg-[#005bb5]');
+                    btnEngage.classList.add('bg-[#34c759]', 'hover:bg-[#28cd41]', 'text-white');
+                    lucide.createIcons();
+                    
+                    setTimeout(() => {
+                        btnEngage.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i> <span>重新执行构建</span>`;
+                        btnEngage.classList.remove('bg-[#34c759]', 'hover:bg-[#28cd41]', 'opacity-70', 'cursor-not-allowed');
+                        btnEngage.classList.add('bg-[#0071e3]', 'hover:bg-[#005bb5]');
+                        lucide.createIcons();
+                        isSimulating = false;
+                    }, 3000);
+                } else {
+                    isSimulating = false;
+                }
+
+            } catch(e) {
+                console.error("Pipeline execution error:", e);
+                isSimulating = false;
+                if(btnEngage) {
+                    btnEngage.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i> <span>重新执行构建</span>`;
+                    btnEngage.classList.remove('opacity-70', 'cursor-not-allowed');
+                }
+            }
+        }
+
+    </script>
+</body>
+</html>
